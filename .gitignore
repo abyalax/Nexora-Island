@@ -1,0 +1,12 @@
+/target/
+/.cargo/
+.vs/
+.vscode/
+.idea/
+*.log
+*.flag
+.env
+.env.*
+*.exe
+*.zip
+*.patch
