@@ -68,3 +68,12 @@ cargo test --workspace
 
 Package prefix is `winshell` (crates, binary, window classes `WinShell*`, env vars `WINSHELL_*`). Rename with a
 global search/replace on `winshell`/`WinShell`/`WINSHELL`.
+
+## Dynamic Island rewrite
+
+This instance of `winshell` is the boilerplate for a from-scratch Rust rewrite of a large Windhawk mod
+(`Dynamic Island for Windows`). The rewrite proceeds one small patch at a time - see
+[`docs/todo/dynamic-island-rewrite.md`](docs/todo/dynamic-island-rewrite.md) for the full patch plan,
+priority order, and per-patch Windows API pointers. First patch landed:
+`crates/core/src/shared/island/` (settings schema, theme table, clock-face logic, placement math -
+pure, unit-tested, no window yet).
