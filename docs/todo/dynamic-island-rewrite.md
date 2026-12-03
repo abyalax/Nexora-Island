@@ -38,9 +38,15 @@ x86_64-pc-windows-gnu` from Linux/macOS, or a normal build on Windows), `cargo t
   specific `grep`-able keyword to use against `functions.csv` / `windhawk-settings.csv` there - don't
   re-read the whole mod file for a one-module patch, grep that CSV for the keyword and read only the
   line ranges it names, same as that analysis's own "Recommended AI-Agent Reading Order" says.
-- What's landed so far: **Patch 01** (this session) - `crates/core/src/shared/island/{settings,theme,
-clock,placement}.rs`. Pure logic, unit-tested, zero `winshell-app` wiring yet. See the patch file
-  itself for what it covers and why the clock is 7-segment sprites rather than ported DirectWrite text.
+- What's landed so far:
+  - **Patch 01** - `crates/core/src/shared/island/{settings,theme,clock,placement}.rs`. Pure logic,
+    unit-tested, zero `winshell-app` wiring yet. See the patch file itself for what it covers and why the
+    clock is 7-segment sprites rather than ported DirectWrite text.
+  - **Patch 02** (this session) - `crates/platform/src/{battery,locale,config}.rs`, plus
+    `ClockFormat::resolve_is_24h` added to Patch 01's `crates/core/src/shared/island/settings.rs` (a
+    one-method follow-up, not a settings-shape change - rule 3 still holds). Compiles only on Windows and
+    has not been built or smoke-tested anywhere yet - say so until someone runs `cargo check --workspace
+    --target x86_64-pc-windows-gnu` (or a native Windows build) and reports back.
 
 ## A structural note before the patch list
 
@@ -89,17 +95,34 @@ on screen, using exactly what Patch 01 already built.
 
 ### Patch 02 - Platform: battery, system clock format, settings file I/O
 
-Layer: `platform`. Depends on: Patch 01.
+**Status: done, this session (unverified - see "What's landed so far" above).** Layer: `platform` +
+one pure-logic method in `core` (rule 2: core first). Depends on: Patch 01.
 
-- `platform::battery` - `GetSystemPowerStatus` wrapper -> `Option<(percent: u8, charging: bool)>`.
-- `platform::locale` - `GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_ITIME, ..)` -> does the
-  Windows locale use 12h or 24h (backs `ClockFormat::System`).
-- `platform::config` - load/save `IslandSettings` as JSON at `paths::config_dir().join("island.json")`
-  via `serde_json`, mirroring `log.rs`'s existing file-handling style. Missing/corrupt file ->
-  `IslandSettings::default()`, never a hard error.
-- New `windows` features needed: `Win32_System_Power`, `Win32_Globalization` (platform crate only).
-- Mod source pointer: settings rows `ClockFormat` / `ShowSeconds` (`windhawk-settings.csv`); the
-  battery read has no Windhawk setting of its own, it's plumbing for the Idle View.
+- `platform::battery::read()` - `GetSystemPowerStatus` wrapper -> `Option<(percent: u8, charging: bool)>`;
+  `None` on a desktop with no battery or an unreadable status, never a guessed value.
+- `platform::locale::system_uses_24_hour_clock()` - `GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT,
+  LOCALE_ITIME | LOCALE_RETURN_NUMBER, ..)` -> does the Windows locale use 12h or 24h.
+- `ClockFormat::resolve_is_24h(self, system_is_24h: bool) -> bool` (core, unit-tested) - the pure
+  decision table (`System` defers to the OS reading, `H12`/`H24` override it) that
+  `platform::locale`'s result and `platform::config`'s loaded settings feed into; added here rather than
+  inline in `platform` or deferred to Patch 04 because it has zero OS dependency and a trivial, worth-
+  testing-now branch table (rule 2).
+- `platform::config::{load, save}` - load/save `IslandSettings` as JSON via `serde_json`, mirroring
+  `log.rs`'s existing file-handling style. Missing/corrupt file -> `IslandSettings::default()`, never a
+  hard error. **Deviation from the plan as originally written:** takes a `&Path` parameter rather than
+  calling `paths::config_dir()` itself - `paths` lives in `winshell-app`, and `platform` must not depend
+  on `app` (`AGENTS.md`'s dependency rules; `app` depends on `platform`, not the reverse). The caller
+  (Patch 03's `bootstrap.rs`) is expected to pass `paths::config_dir().join("island.json")`, the same
+  split `paths::marker()` and `paths::log()` already use with `shell::taskbar::hide` and `log::init`.
+- New `windows` features added: `Win32_System_Power`, `Win32_Globalization` (platform crate only).
+- Mod source pointer: settings rows `ClockFormat` / `ShowSeconds` (`windhawk-settings.csv`, confirmed
+  defaults `system` / `false` match Patch 01's `Clock::default()`); the battery read has no Windhawk
+  setting of its own, it's plumbing for the Idle View. The mod itself resolves 12h/24h through
+  `GetTimeFormatEx`'s locale-default string formatting rather than `LOCALE_ITIME`, because it renders
+  real text - `winshell`'s 7-segment face (Patch 01) needs a plain bool instead, which `LOCALE_ITIME` is
+  the documented way to get.
+- Not yet wired to anything: nothing in `winshell-app` calls these three modules yet - that's Patch 03's
+  `bootstrap.rs` (battery + config) and Patch 04's `clock_face.rs` (locale, via `resolve_is_24h`).
 
 ### Patch 03 - App: island window, background shape, bootstrap wiring
 

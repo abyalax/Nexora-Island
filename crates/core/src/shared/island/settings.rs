@@ -113,6 +113,21 @@ impl Default for ClockFormat {
   }
 }
 
+impl ClockFormat {
+  /// Resolves this setting to a concrete 24-hour/12-hour choice for `clock::glyphs_for_time`.
+  /// `H12`/`H24` are explicit overrides and ignore the OS entirely; `System` defers to
+  /// `system_is_24h`, which the caller reads from the OS locale (see
+  /// `winshell_platform::locale::system_uses_24_hour_clock`) — kept as a plain `bool` parameter here,
+  /// rather than calling into `winshell-platform` directly, so this stays pure and unit-testable.
+  pub fn resolve_is_24h(self, system_is_24h: bool) -> bool {
+    match self {
+      ClockFormat::System => system_is_24h,
+      ClockFormat::H12 => false,
+      ClockFormat::H24 => true,
+    }
+  }
+}
+
 /// Appearance & position settings.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -254,5 +269,17 @@ mod tests {
     for p in Position::ALL {
       assert_eq!(p.is_bottom(), matches!(p, Position::BottomCenter | Position::BottomLeft | Position::BottomRight));
     }
+  }
+
+  #[test]
+  fn explicit_overrides_ignore_the_system_reading() {
+    assert!(!ClockFormat::H12.resolve_is_24h(true));
+    assert!(ClockFormat::H24.resolve_is_24h(false));
+  }
+
+  #[test]
+  fn system_format_follows_the_os_reading() {
+    assert!(ClockFormat::System.resolve_is_24h(true));
+    assert!(!ClockFormat::System.resolve_is_24h(false));
   }
 }
